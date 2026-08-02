@@ -1,0 +1,135 @@
+{
+  "runId": "1785625689359-4275f0c9",
+  "generatedAt": "2026-08-01T23:08:10.405Z",
+  "result": "passed",
+  "services": {
+    "api": "http://localhost:3001",
+    "web": "http://127.0.0.1:3000",
+    "n8n": "http://127.0.0.1:5678",
+    "postgres": "127.0.0.1:15432",
+    "redis": "127.0.0.1:6379",
+    "minio": "127.0.0.1:9000"
+  },
+  "safeguards": {
+    "inboundOwner": "LEGACY",
+    "outboundEnabled": false,
+    "campaignsEnabled": false,
+    "syntheticDataOnly": true
+  },
+  "counts": {
+    "passed": 22,
+    "failed": 0
+  },
+  "steps": [
+    {
+      "name": "health PostgreSQL/Redis/MinIO",
+      "status": "passed",
+      "durationMs": 36
+    },
+    {
+      "name": "autenticar administrador",
+      "status": "passed",
+      "durationMs": 84
+    },
+    {
+      "name": "refresh token",
+      "status": "passed",
+      "durationMs": 20
+    },
+    {
+      "name": "conectar tempo real",
+      "status": "passed",
+      "durationMs": 13
+    },
+    {
+      "name": "webhook UAZAPI valido cria contato, conversa e mensagem",
+      "status": "passed",
+      "durationMs": 43
+    },
+    {
+      "name": "webhook e mensagem duplicados nao duplicam",
+      "status": "passed",
+      "durationMs": 51
+    },
+    {
+      "name": "assinatura UAZAPI invalida",
+      "status": "passed",
+      "durationMs": 9
+    },
+    {
+      "name": "payload desconhecido e midia ausente",
+      "status": "passed",
+      "durationMs": 90
+    },
+    {
+      "name": "webhook falho e retry contabilizado",
+      "status": "passed",
+      "durationMs": 79
+    },
+    {
+      "name": "assumir, pausar, retomar e adicionar nota",
+      "status": "passed",
+      "durationMs": 81
+    },
+    {
+      "name": "outbound bloqueado no backend",
+      "status": "passed",
+      "durationMs": 31
+    },
+    {
+      "name": "tag n8n assinada, timestamp e replay",
+      "status": "passed",
+      "durationMs": 30
+    },
+    {
+      "name": "opt-in e campanha de teste materializada sem envio",
+      "status": "passed",
+      "durationMs": 136
+    },
+    {
+      "name": "opt-out cancela destinatario pendente",
+      "status": "passed",
+      "durationMs": 35
+    },
+    {
+      "name": "criar e mover negocio",
+      "status": "passed",
+      "durationMs": 61
+    },
+    {
+      "name": "status Meta duplicado e fora de ordem",
+      "status": "passed",
+      "durationMs": 92
+    },
+    {
+      "name": "verificacao Meta",
+      "status": "passed",
+      "durationMs": 12
+    },
+    {
+      "name": "worker assinado e campanhas bloqueadas",
+      "status": "passed",
+      "durationMs": 14
+    },
+    {
+      "name": "pedido externo assinado e idempotente",
+      "status": "passed",
+      "durationMs": 32
+    },
+    {
+      "name": "dashboards reais",
+      "status": "passed",
+      "durationMs": 40
+    },
+    {
+      "name": "n8n primario e travas confirmados",
+      "status": "passed",
+      "durationMs": 25
+    },
+    {
+      "name": "logout revoga sessao",
+      "status": "passed",
+      "durationMs": 31
+    }
+  ]
+}

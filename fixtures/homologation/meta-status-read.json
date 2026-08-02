@@ -1,0 +1,14 @@
+{
+  "object": "whatsapp_business_account",
+  "entry": [{
+    "id": "DEMO-WABA",
+    "changes": [{
+      "field": "messages",
+      "value": {
+        "messaging_product": "whatsapp",
+        "metadata": { "display_phone_number": "999000000000", "phone_number_id": "DEMO-PHONE-ID" },
+        "statuses": [{ "id": "DEMO-MSG-1", "status": "read", "timestamp": "{{TIMESTAMP}}", "recipient_id": "999000000101" }]
+      }
+    }]
+  }]
+}

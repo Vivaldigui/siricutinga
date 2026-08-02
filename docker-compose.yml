@@ -1,0 +1,208 @@
+name: sucupira-crm
+
+x-app-env: &app-env
+  NODE_ENV: production
+  DATABASE_URL: postgresql://${POSTGRES_USER:-sucupira}:${POSTGRES_PASSWORD:-change-me-local-only}@postgres:5432/${POSTGRES_DB:-sucupira_crm}?schema=public
+  REDIS_URL: redis://redis:6379
+  S3_ENDPOINT: http://minio:9000
+  API_INTERNAL_URL: http://api:3001
+  N8N_INBOUND_WEBHOOK_URL: http://n8n:5678/webhook/sucupira-crm-normalized-inbound
+
+services:
+  postgres:
+    image: postgres:17.6-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-sucupira_crm}
+      POSTGRES_USER: ${POSTGRES_USER:-sucupira}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me-local-only}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-15432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-sucupira} -d ${POSTGRES_DB:-sucupira_crm}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [backend, host_access]
+
+  redis:
+    image: redis:8.2-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [backend, host_access]
+
+  n8n-redis:
+    image: redis:8.2-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - n8n_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [backend]
+
+  minio:
+    image: minio/minio:RELEASE.2025-07-23T15-54-02Z
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minio}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-change-me-local-only}
+    volumes:
+      - minio_data:/data
+    ports:
+      - "127.0.0.1:${MINIO_PORT:-9000}:9000"
+      - "127.0.0.1:${MINIO_CONSOLE_PORT:-9001}:9001"
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [backend, host_access]
+
+  n8n:
+    image: n8nio/n8n:2.31.7
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-America/Sao_Paulo}
+      GENERIC_TIMEZONE: ${TZ:-America/Sao_Paulo}
+      N8N_HOST: 0.0.0.0
+      N8N_PORT: 5678
+      N8N_PROTOCOL: http
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:-example-change-me-n8n-encryption-key-32-chars}
+      N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS: "true"
+      N8N_RUNNERS_ENABLED: "true"
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_PERSONALIZATION_ENABLED: "false"
+      N8N_SECURE_COOKIE: "false"
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
+      NODE_FUNCTION_ALLOW_BUILTIN: crypto
+      AUTOMATION_ENGINE: N8N
+      INBOUND_OWNER: N8N
+      N8N_DRY_RUN: ${N8N_DRY_RUN:-true}
+      N8N_REDIS_URL: redis://n8n-redis:6379/0
+      N8N_CRM_WORKSPACE_ID: ${N8N_CRM_WORKSPACE_ID:-10000000-0000-4000-8000-000000000001}
+      N8N_WEBHOOK_SECRET: ${N8N_WEBHOOK_SECRET:-example-change-me-n8n-webhook-secret}
+      CRM_API_URL: http://api:3001/api
+      N8N_CALLBACK_SECRET: ${N8N_CALLBACK_SECRET:-example-change-me-n8n-callback-secret}
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./n8n:/files:ro
+    ports:
+      - "127.0.0.1:${N8N_PORT:-5678}:5678"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:5678/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+    depends_on:
+      n8n-redis:
+        condition: service_healthy
+    networks: [backend, frontend]
+
+  migrations:
+    build:
+      context: .
+      dockerfile: infra/Dockerfile
+      target: runner
+    command: ["pnpm", "db:migrate"]
+    environment: *app-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+    networks: [backend]
+
+  api:
+    build:
+      context: .
+      dockerfile: infra/Dockerfile
+      target: runner
+    command: ["pnpm", "--filter", "@sucupira/api", "start"]
+    restart: unless-stopped
+    env_file: [.env]
+    environment:
+      <<: *app-env
+      PORT: 3001
+    ports:
+      - "127.0.0.1:${API_PORT:-3001}:3001"
+    depends_on:
+      migrations:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3001/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+    networks: [backend, frontend]
+
+  worker:
+    build:
+      context: .
+      dockerfile: infra/Dockerfile
+      target: runner
+    command: ["pnpm", "--filter", "@sucupira/worker", "start"]
+    restart: unless-stopped
+    env_file: [.env]
+    environment: *app-env
+    depends_on:
+      migrations:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    networks: [backend]
+
+  web:
+    build:
+      context: .
+      dockerfile: infra/Dockerfile
+      target: runner
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:3001}
+    command: ["node", "apps/web/.next/standalone/apps/web/server.js"]
+    restart: unless-stopped
+    env_file: [.env]
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      HOSTNAME: 0.0.0.0
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:3001}
+    ports:
+      - "127.0.0.1:${WEB_PORT:-3000}:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    networks: [frontend]
+
+networks:
+  backend:
+    internal: true
+  frontend:
+  host_access:
+
+volumes:
+  postgres_data:
+  redis_data:
+  n8n_redis_data:
+  minio_data:
+  n8n_data:

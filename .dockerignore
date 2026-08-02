@@ -1,0 +1,15 @@
+.git
+.env
+node_modules
+**/node_modules
+.turbo
+**/.turbo
+**/.next
+**/dist
+**/*.tsbuildinfo
+coverage
+playwright-report
+test-results
+*.log
+Workflow Sucupira 60+ - corrigido v2.json
+n8n/original/*.json

@@ -1,0 +1,18 @@
+{
+  "instanceName": "sucupira-local",
+  "message": {
+    "chatid": "999000000901@s.whatsapp.net",
+    "messageid": "UAZ-HOMO-{{RUN_ID}}",
+    "messageType": "Conversation",
+    "senderName": "Contato Ficticio Homologacao",
+    "fromMe": false,
+    "wasSentByApi": false,
+    "isGroup": false,
+    "text": "Mensagem ficticia de homologacao"
+  },
+  "chat": {
+    "lead_name": "Contato Ficticio Homologacao",
+    "lead_tags": [],
+    "lead_isTicketOpen": false
+  }
+}

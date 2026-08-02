@@ -1,0 +1,29 @@
+{
+  "name": "@sucupira/worker",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "tsx watch src/main.ts",
+    "start": "node dist/main.js",
+    "lint": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@sucupira/database": "workspace:*",
+    "@sucupira/config": "workspace:*",
+    "@sucupira/shared": "workspace:*",
+    "bullmq": "5.58.5",
+    "dotenv": "17.2.2",
+    "ioredis": "5.7.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.3.0",
+    "tsx": "4.20.5",
+    "typescript": "5.9.3",
+    "vitest": "4.1.10"
+  }
+}

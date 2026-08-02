@@ -1,0 +1,11 @@
+{
+  "external_id": "ORDER-{{RUN_ID}}",
+  "source": "HOMOLOGATION",
+  "contact_phone": "+55999000000901",
+  "amount": 99.9,
+  "currency": "BRL",
+  "status": "PAID",
+  "items": [{ "sku": "TEST", "quantity": 1 }],
+  "metadata": { "synthetic": true },
+  "ordered_at": "{{ISO_TIMESTAMP}}"
+}

@@ -1,0 +1,2398 @@
+{
+  "id": "39ec0c2d-6dbe-4b20-91ec-37d330ac9a03",
+  "name": "Sucupira - n8n primário integrado ao CRM (INATIVO)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "sucupira-uazapi-primary",
+        "responseMode": "onReceived",
+        "responseData": "allEntries",
+        "options": {
+          "responseCode": 202
+        }
+      },
+      "id": "30000000-0000-4000-8000-000000000001",
+      "name": "Webhook UAZAPI primário",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "sucupira-uazapi-primary"
+    },
+    {
+      "parameters": {
+        "jsCode": "const envelope = $json.body || $json;\nconst root = envelope.body || envelope;\nconst message = root.message || {};\nconst chat = root.chat || {};\nconst instance = String(root.instanceName || envelope.instanceName || '');\nconst messageId = String(message.messageid || message.messageId || '');\nconst chatId = String(message.chatid || message.chatId || '');\nconst isGroup = Boolean(message.isGroup || /@g.us$/.test(chatId));\nconst fromMe = Boolean(message.fromMe);\nconst wasSentByApi = Boolean(message.wasSentByApi);\nconst typeRaw = String(message.messageType || message.type || 'UNKNOWN').toUpperCase();\nconst type = typeRaw.includes('AUDIO') ? 'AUDIO' : typeRaw.includes('IMAGE') ? 'IMAGE' : typeRaw.includes('DOCUMENT') ? 'DOCUMENT' : typeRaw.includes('VIDEO') ? 'VIDEO' : typeRaw.includes('BUTTON') || typeRaw.includes('LIST') ? 'INTERACTIVE' : typeRaw.includes('CONVERSATION') || typeRaw.includes('TEXT') ? 'TEXT' : 'UNKNOWN';\nconst phone = chatId.replace(/@.+$/, '').replace(/D/g, '');\nconst seconds = Number(message.timestamp || root.timestamp || Date.now() / 1000);\nconst occurredAt = new Date(seconds > 100000000000 ? seconds : seconds * 1000).toISOString();\nconst eventId = 'uaz:' + instance + ':' + messageId;\nconst valid = Boolean(instance && messageId && chatId && phone && !isGroup && !(fromMe && wasSentByApi));\nreturn [{json:{valid,ignoreReason:!instance||!messageId||!chatId?'invalid-payload':isGroup?'group':fromMe&&wasSentByApi?'provider-api-echo':'',dedupKey:'n8n:uaz:dedup:'+instance+':'+messageId,bufferKey:'n8n:uaz:buffer:'+instance+':'+chatId,inbound:{eventId,provider:'UAZAPI',providerAccountId:instance,providerMessageId:messageId,chatId,phone,contactName:String(message.senderName||chat.lead_name||'')||null,messageType:type,text:message.text||message.content||null,interactiveId:message.buttonOrListid||null,fromMe,wasSentByApi,isGroup,occurredAt,rawPayload:envelope}}}];"
+      },
+      "id": "30000000-0000-4000-8000-000000000002",
+      "name": "Validar e normalizar UAZAPI",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.valid }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "30000000-0000-4000-8000-000000000003",
+      "name": "Payload processável?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $env.N8N_DRY_RUN !== 'false' }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "30000000-0000-4000-8000-000000000004",
+      "name": "Dry run ativo?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        720,
+        -120
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "30000000-0000-4000-8000-000000000005",
+      "name": "Deduplicação permanente no CRM (dry run)",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        960,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "incr",
+        "key": "={{ $('Validar e normalizar UAZAPI').first().json.dedupKey }}",
+        "expire": true,
+        "ttl": 86400
+      },
+      "id": "30000000-0000-4000-8000-000000000006",
+      "name": "Redis n8n - deduplicar messageId",
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [
+        960,
+        -40
+      ],
+      "credentials": {
+        "redis": {
+          "id": "N8N_PRIMARY_REDIS_CREDENTIAL_ID",
+          "name": "N8N Primary Redis"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ Number($json) === 1 }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "30000000-0000-4000-8000-000000000007",
+      "name": "Primeira execução Redis?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1180,
+        -40
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst body = $('Validar e normalizar UAZAPI').first().json.inbound;\nconst eventId = $('Validar e normalizar UAZAPI').first().json.inbound.eventId;\nconst timestamp = String(Date.now());\nconst raw = JSON.stringify(body);\nconst secret = String($env.N8N_CALLBACK_SECRET || '');\nif (!secret) throw new Error('N8N_CALLBACK_SECRET não configurado');\nconst signature = crypto.createHmac('sha256', secret).update(timestamp + '.' + raw).digest('hex');\nreturn [{json:{request:{body,raw,eventId,timestamp,signature}}}];"
+      },
+      "id": "30000000-0000-4000-8000-000000000008",
+      "name": "Preparar registro inbound",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1400,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.CRM_API_URL + '/internal/n8n/events/inbound' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "X-N8N-Timestamp",
+              "value": "={{ $json.request.timestamp }}"
+            },
+            {
+              "name": "X-N8N-Signature",
+              "value": "={{ $json.request.signature }}"
+            },
+            {
+              "name": "X-N8N-Event-Id",
+              "value": "={{ $json.request.eventId }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.request.raw }}",
+        "options": {}
+      },
+      "id": "30000000-0000-4000-8000-000000000009",
+      "name": "Registrar inbound no CRM",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1640,
+        -200
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst body = {};\nconst eventId = 'context:' + $('Registrar inbound no CRM').first().json.messageId;\nconst timestamp = String(Date.now());\nconst raw = JSON.stringify(body);\nconst secret = String($env.N8N_CALLBACK_SECRET || '');\nif (!secret) throw new Error('N8N_CALLBACK_SECRET não configurado');\nconst signature = crypto.createHmac('sha256', secret).update(timestamp + '.' + raw).digest('hex');\nreturn [{json:{request:{body,raw,eventId,timestamp,signature,workspaceId: body.workspaceId || $('Registrar inbound no CRM').first().json.workspaceId}}}];"
+      },
+      "id": "30000000-0000-4000-8000-000000000010",
+      "name": "Preparar consulta de contexto",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1880,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.CRM_API_URL + '/internal/n8n/conversations/' + $('Registrar inbound no CRM').first().json.conversationId + '/context' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "X-N8N-Timestamp",
+              "value": "={{ $json.request.timestamp }}"
+            },
+            {
+              "name": "X-N8N-Signature",
+              "value": "={{ $json.request.signature }}"
+            },
+            {
+              "name": "X-N8N-Event-Id",
+              "value": "={{ $json.request.eventId }}"
+            },
+            {
+              "name": "X-Workspace-Id",
+              "value": "={{ $json.request.workspaceId }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "30000000-0000-4000-8000-000000000011",
+      "name": "Consultar contexto CRM",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2120,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.automatable === true }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "30000000-0000-4000-8000-000000000012",
+      "name": "ACTIVE e conversa aberta?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2360,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $env.N8N_DRY_RUN !== 'false' }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "30000000-0000-4000-8000-000000000013",
+      "name": "Buffer em dry run?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2580,
+        -300
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 1
+      },
+      "id": "30000000-0000-4000-8000-000000000014",
+      "name": "Aguardar buffer sintético",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2800,
+        -420
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "push",
+        "list": "={{ $('Validar e normalizar UAZAPI').first().json.bufferKey }}",
+        "messageData": "={{ JSON.stringify({ id: $('Registrar inbound no CRM').first().json.messageId, text: $('Validar e normalizar UAZAPI').first().json.inbound.text, ts: Date.now() }) }}",
+        "tail": true
+      },
+      "id": "30000000-0000-4000-8000-000000000015",
+      "name": "Redis n8n - guardar fragmento",
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [
+        2800,
+        -240
+      ],
+      "credentials": {
+        "redis": {
+          "id": "N8N_PRIMARY_REDIS_CREDENTIAL_ID",
+          "name": "N8N Primary Redis"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "amount": 9
+      },
+      "id": "30000000-0000-4000-8000-000000000016",
+      "name": "Buffer de aproximadamente 9 segundos",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        3020,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "propertyName": "bufferedMessages",
+        "key": "={{ $('Validar e normalizar UAZAPI').first().json.bufferKey }}",
+        "options": {}
+      },
+      "id": "30000000-0000-4000-8000-000000000017",
+      "name": "Redis n8n - buscar fragmentos",
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [
+        3240,
+        -240
+      ],
+      "credentials": {
+        "redis": {
+          "id": "N8N_PRIMARY_REDIS_CREDENTIAL_ID",
+          "name": "N8N Primary Redis"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw=$json.bufferedMessages;\nlet values=Array.isArray(raw)?raw:raw?[raw]:[];\nconst parsed=values.map(value=>{try{return typeof value==='string'?JSON.parse(value):value}catch{return {text:String(value||'')}}});\nreturn [{json:{bufferedText:parsed.map(item=>String(item.text||'').trim()).filter(Boolean).join(' ')}}];"
+      },
+      "id": "30000000-0000-4000-8000-000000000018",
+      "name": "Agregar fragmentos do buffer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3460,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "delete",
+        "key": "={{ $('Validar e normalizar UAZAPI').first().json.bufferKey }}"
+      },
+      "id": "30000000-0000-4000-8000-000000000019",
+      "name": "Redis n8n - limpar buffer consumido",
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [
+        3680,
+        -240
+      ],
+      "credentials": {
+        "redis": {
+          "id": "N8N_PRIMARY_REDIS_CREDENTIAL_ID",
+          "name": "N8N Primary Redis"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $('Validar e normalizar UAZAPI').first().json.inbound.messageType === 'AUDIO' }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "30000000-0000-4000-8000-000000000020",
+      "name": "Mensagem é áudio?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3900,
+        -320
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $env.N8N_DRY_RUN !== 'false' }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "30000000-0000-4000-8000-000000000021",
+      "name": "Áudio em dry run?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4120,
+        -420
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw=$('Validar e normalizar UAZAPI').first().json.inbound.rawPayload||{}; return [{json:{transcript:raw.syntheticTranscript||$('Validar e normalizar UAZAPI').first().json.inbound.text||'[áudio sem transcrição sintética]'}}];"
+      },
+      "id": "30000000-0000-4000-8000-000000000022",
+      "name": "Transcrição sintética apenas no dry run",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4340,
+        -520
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst body = {};\nconst eventId = 'media:' + $('Registrar inbound no CRM').first().json.messageId;\nconst timestamp = String(Date.now());\nconst raw = JSON.stringify(body);\nconst secret = String($env.N8N_CALLBACK_SECRET || '');\nif (!secret) throw new Error('N8N_CALLBACK_SECRET não configurado');\nconst signature = crypto.createHmac('sha256', secret).update(timestamp + '.' + raw).digest('hex');\nreturn [{json:{request:{body,raw,eventId,timestamp,signature,workspaceId: body.workspaceId || $('Registrar inbound no CRM').first().json.workspaceId}}}];"
+      },
+      "id": "30000000-0000-4000-8000-000000000023",
+      "name": "Assinar download técnico de mídia",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4340,
+        -340
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.CRM_API_URL + '/internal/n8n/messages/' + $('Registrar inbound no CRM').first().json.messageId + '/media' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "X-N8N-Timestamp",
+              "value": "={{ $json.request.timestamp }}"
+            },
+            {
+              "name": "X-N8N-Signature",
+              "value": "={{ $json.request.signature }}"
+            },
+            {
+              "name": "X-N8N-Event-Id",
+              "value": "={{ $json.request.eventId }}"
+            },
+            {
+              "name": "X-Workspace-Id",
+              "value": "={{ $json.request.workspaceId }}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "id": "30000000-0000-4000-8000-000000000024",
+      "name": "Baixar mídia via CRM",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4560,
+        -340
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "audio",
+        "operation": "transcribe",
+        "options": {}
+      },
+      "id": "30000000-0000-4000-8000-000000000025",
+      "name": "Transcrever áudio com OpenAI",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2.3,
+      "position": [
+        4780,
+        -340
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "N8N_PRIMARY_OPENAI_CREDENTIAL_ID",
+          "name": "N8N Primary OpenAI"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "let text=String($('Validar e normalizar UAZAPI').first().json.inbound.text||'');\ntry { if ($('Agregar fragmentos do buffer').isExecuted) text=$('Agregar fragmentos do buffer').first().json.bufferedText||text; } catch {}\ntry { if ($('Transcrição sintética apenas no dry run').isExecuted) text=$('Transcrição sintética apenas no dry run').first().json.transcript; } catch {}\ntry { if ($('Transcrever áudio com OpenAI').isExecuted) text=$('Transcrever áudio com OpenAI').first().json.text||text; } catch {}\nconst normalized=text.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();\nlet intent='AI', response='', action='NONE', state=null, quantity=null, store=null, consent=null, link=null, needsAi=true, type='TEXT', interactive=null;\nconst quantityMatch=normalized.match(/(?:^|s)(1|2|3|4|5|6|9|12)(?:s|$)/);\nif (/nao quero|sair da lista|parar|descadastrar|stop/.test(normalized)){intent='OPT_OUT';response='Tudo certo. Você não receberá novas promoções.';action='CONSENT';consent='REVOKED';needsAi=false;}\nelse if (/sim.*(quero|aceito)|quero receber/.test(normalized)){intent='OPT_IN';response='Consentimento registrado. Obrigada!';action='CONSENT';consent='GRANTED';needsAi=false;}\nelse if (/atendente|falar com.*pessoa|reclam|reembolso|pedido/.test(normalized)){intent='HANDOFF';response='Vou encaminhar você para nossa equipe.';action='HANDOFF';needsAi=false;}\nelse if (quantityMatch){intent='QUANTITY';quantity=Number(quantityMatch[1]);state='waiting_store';action='STATE';response='Escolha onde prefere comprar: Site, Mercado Livre ou Shopee.';type='INTERACTIVE';interactive={kind:'button',choices:[{id:'SITE',title:'Site'},{id:'MERCADO_LIVRE',title:'Mercado Livre'},{id:'SHOPEE',title:'Shopee'}]};needsAi=false;}\nelse if (/mercado livre|shopee|\bsite\b/.test(normalized)){intent='STORE';store=/shopee/.test(normalized)?'SHOPEE':/mercado livre/.test(normalized)?'MERCADO_LIVRE':'SITE';state='main_menu';action='STATE';link=store==='SITE'?String($env.STORE_LINK_SITE||''):store==='MERCADO_LIVRE'?String($env.STORE_LINK_MERCADO_LIVRE||''):String($env.STORE_LINK_SHOPEE||'');response=link?'Aqui está o link oficial: '+link:'A loja foi registrada. Um atendente poderá confirmar o link oficial.';needsAi=false;}\nelse if (/preco|valor|quanto custa/.test(normalized)){intent='PRICE';response='Temos kits com 2, 3, 4, 5, 6, 9 ou 12 garrafas. Qual quantidade você deseja consultar?';state='waiting_quantity';action='STATE';type='INTERACTIVE';interactive={kind:'list',choices:[1,2,3,4,5,6,9,12].map(v=>({id:String(v),title:v+' garrafas'}))};needsAi=false;}\nelse if (/como tomar|dose|dosagem/.test(normalized)){intent='USAGE';response='A quantidade diária varia conforme a intensidade do desconforto e deve respeitar o rótulo. Posso mostrar as orientações de uso.';needsAi=false;}\nelse if (/menu|opcoes|oi|ola|bom dia|boa tarde|boa noite/.test(normalized)){intent='MENU';response='Olá! Como posso ajudar com a Sucupira Naturale?';type='INTERACTIVE';interactive={kind:'list',choices:[{id:'PRODUCT',title:'Conhecer o produto'},{id:'PRICE',title:'Ver preços'},{id:'USAGE',title:'Como usar'},{id:'BUY',title:'Comprar'}]};needsAi=false;}\nreturn [{json:{text,normalized,intent,response,action,state,quantity,store,consent,link,needsAi,type,interactive}}];"
+      },
+      "id": "30000000-0000-4000-8000-000000000026",
+      "name": "Classificador determinístico",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5000,
+        -320
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.needsAi }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "30000000-0000-4000-8000-000000000027",
+      "name": "Precisa do agente de IA?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3720,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $env.N8N_DRY_RUN !== 'false' }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "30000000-0000-4000-8000-000000000028",
+      "name": "IA em dry run?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3940,
+        -360
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{json:{...$('Classificador determinístico').first().json,intent:'AI',response:'Resposta simulada pelo n8n para validar o contrato do agente.',action:'NONE',needsAi:false,type:'TEXT'}}];"
+      },
+      "id": "30000000-0000-4000-8000-000000000029",
+      "name": "Resposta simulada do agente no dry run",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4160,
+        -460
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $('Classificador determinístico').first().json.text }}",
+        "options": {
+          "systemMessage": "Você é a assistente da Sucupira Naturale. Responda em português simples, sem prometer cura, sem inventar preços ou links e encaminhe riscos médicos/pedidos para atendimento humano. Retorne JSON com replyText, needsHuman e needsMenu."
+        }
+      },
+      "id": "30000000-0000-4000-8000-000000000030",
+      "name": "Agente de IA",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        4160,
+        -300
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-5.5",
+          "mode": "list",
+          "cachedResultName": "gpt-5.5"
+        },
+        "responsesApiEnabled": false,
+        "options": {}
+      },
+      "id": "30000000-0000-4000-8000-000000000031",
+      "name": "Modelo OpenAI do agente",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        4160,
+        -80
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "N8N_PRIMARY_OPENAI_CREDENTIAL_ID",
+          "name": "N8N Primary OpenAI"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Registrar inbound no CRM').first().json.conversationId }}",
+        "contextWindowLength": 10
+      },
+      "id": "30000000-0000-4000-8000-000000000032",
+      "name": "Memória curta PostgreSQL",
+      "type": "@n8n/n8n-nodes-langchain.memoryPostgresChat",
+      "typeVersion": 1.4,
+      "position": [
+        4380,
+        -80
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "N8N_PRIMARY_MEMORY_DB_CREDENTIAL_ID",
+          "name": "N8N Primary Memory DB"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "let value=$json.output||$json.text||$json; try{if(typeof value==='string')value=JSON.parse(value)}catch{}; return [{json:{...$('Classificador determinístico').first().json,intent:'AI',response:String(value.replyText||value.output||value||'Não consegui responder com segurança.'),action:value.needsHuman?'HANDOFF':'NONE',needsAi:false,type:'TEXT'}}];"
+      },
+      "id": "30000000-0000-4000-8000-000000000033",
+      "name": "Validar resposta da IA",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4400,
+        -300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{json:$json}];"
+      },
+      "id": "30000000-0000-4000-8000-000000000034",
+      "name": "Resposta determinística e menus",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3940,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.action === 'STATE' }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "30000000-0000-4000-8000-000000000035",
+      "name": "Decisão exige estado permanente?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4640,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst body = {automationGeneration:$('Consultar contexto CRM').first().json.automationGeneration,state:$json.state,selectedQuantity:$json.quantity,selectedStore:$json.store,lastPurchaseLink:$json.link||undefined,metadata:{intent:$json.intent}};\nconst eventId = 'state:' + $('Registrar inbound no CRM').first().json.messageId;\nconst timestamp = String(Date.now());\nconst raw = JSON.stringify(body);\nconst secret = String($env.N8N_CALLBACK_SECRET || '');\nif (!secret) throw new Error('N8N_CALLBACK_SECRET não configurado');\nconst signature = crypto.createHmac('sha256', secret).update(timestamp + '.' + raw).digest('hex');\nreturn [{json:{request:{body,raw,eventId,timestamp,signature,workspaceId: body.workspaceId || $('Registrar inbound no CRM').first().json.workspaceId}}}];"
+      },
+      "id": "30000000-0000-4000-8000-000000000036",
+      "name": "Assinar atualização de estado",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4860,
+        -420
+      ]
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "={{ $env.CRM_API_URL + '/internal/n8n/conversations/' + $('Registrar inbound no CRM').first().json.conversationId + '/state' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "X-N8N-Timestamp",
+              "value": "={{ $json.request.timestamp }}"
+            },
+            {
+              "name": "X-N8N-Signature",
+              "value": "={{ $json.request.signature }}"
+            },
+            {
+              "name": "X-N8N-Event-Id",
+              "value": "={{ $json.request.eventId }}"
+            },
+            {
+              "name": "X-Workspace-Id",
+              "value": "={{ $json.request.workspaceId }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.request.raw }}",
+        "options": {}
+      },
+      "id": "30000000-0000-4000-8000-000000000037",
+      "name": "Persistir quantidade loja link e pipeline",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        5080,
+        -420
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.action === 'CONSENT' }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "30000000-0000-4000-8000-000000000038",
+      "name": "Decisão é consentimento?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4860,
+        -180
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst body = {purpose:'MARKETING',status:$json.consent,sourceMessageId:$('Registrar inbound no CRM').first().json.messageId,responseText:$('Classificador determinístico').first().json.text,occurredAt:$('Validar e normalizar UAZAPI').first().json.inbound.occurredAt,evidence:{intent:$json.intent}};\nconst eventId = 'consent:' + $('Registrar inbound no CRM').first().json.messageId;\nconst timestamp = String(Date.now());\nconst raw = JSON.stringify(body);\nconst secret = String($env.N8N_CALLBACK_SECRET || '');\nif (!secret) throw new Error('N8N_CALLBACK_SECRET não configurado');\nconst signature = crypto.createHmac('sha256', secret).update(timestamp + '.' + raw).digest('hex');\nreturn [{json:{request:{body,raw,eventId,timestamp,signature,workspaceId: body.workspaceId || $('Registrar inbound no CRM').first().json.workspaceId}}}];"
+      },
+      "id": "30000000-0000-4000-8000-000000000039",
+      "name": "Assinar opt-in ou opt-out",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5080,
+        -220
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.CRM_API_URL + '/internal/n8n/contacts/' + $('Registrar inbound no CRM').first().json.contactId + '/consents' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "X-N8N-Timestamp",
+              "value": "={{ $json.request.timestamp }}"
+            },
+            {
+              "name": "X-N8N-Signature",
+              "value": "={{ $json.request.signature }}"
+            },
+            {
+              "name": "X-N8N-Event-Id",
+              "value": "={{ $json.request.eventId }}"
+            },
+            {
+              "name": "X-Workspace-Id",
+              "value": "={{ $json.request.workspaceId }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.request.raw }}",
+        "options": {}
+      },
+      "id": "30000000-0000-4000-8000-000000000040",
+      "name": "Persistir opt-in opt-out e supressão",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        5300,
+        -220
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.action === 'HANDOFF' }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "30000000-0000-4000-8000-000000000041",
+      "name": "Decisão é handoff?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        5080,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst body = {automationGeneration:$('Consultar contexto CRM').first().json.automationGeneration,reason:'Solicitado pela decisão do n8n'};\nconst eventId = 'handoff:' + $('Registrar inbound no CRM').first().json.messageId;\nconst timestamp = String(Date.now());\nconst raw = JSON.stringify(body);\nconst secret = String($env.N8N_CALLBACK_SECRET || '');\nif (!secret) throw new Error('N8N_CALLBACK_SECRET não configurado');\nconst signature = crypto.createHmac('sha256', secret).update(timestamp + '.' + raw).digest('hex');\nreturn [{json:{request:{body,raw,eventId,timestamp,signature,workspaceId: body.workspaceId || $('Registrar inbound no CRM').first().json.workspaceId}}}];"
+      },
+      "id": "30000000-0000-4000-8000-000000000042",
+      "name": "Assinar handoff",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5300,
+        -20
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.CRM_API_URL + '/internal/n8n/conversations/' + $('Registrar inbound no CRM').first().json.conversationId + '/handoff' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "X-N8N-Timestamp",
+              "value": "={{ $json.request.timestamp }}"
+            },
+            {
+              "name": "X-N8N-Signature",
+              "value": "={{ $json.request.signature }}"
+            },
+            {
+              "name": "X-N8N-Event-Id",
+              "value": "={{ $json.request.eventId }}"
+            },
+            {
+              "name": "X-Workspace-Id",
+              "value": "={{ $json.request.workspaceId }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.request.raw }}",
+        "options": {}
+      },
+      "id": "30000000-0000-4000-8000-000000000043",
+      "name": "Registrar handoff no CRM",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        5520,
+        -20
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst body = {eventId:'decision:'+$('Registrar inbound no CRM').first().json.messageId,conversationId:$('Registrar inbound no CRM').first().json.conversationId,sourceMessageId:$('Registrar inbound no CRM').first().json.messageId,workflowId:'03-n8n-primary-automation',executionId:String($execution.id),intent:$('Classificador determinístico').first().json.intent,decisionType:$('Classificador determinístico').first().json.needsAi?'AI':'DETERMINISTIC',result:$('Classificador determinístico').first().json.action==='HANDOFF'?'HANDOFF':'RESPONSE_REQUESTED',metadata:{dryRun:$env.N8N_DRY_RUN!=='false'}};\nconst eventId = 'decision:' + $('Registrar inbound no CRM').first().json.messageId;\nconst timestamp = String(Date.now());\nconst raw = JSON.stringify(body);\nconst secret = String($env.N8N_CALLBACK_SECRET || '');\nif (!secret) throw new Error('N8N_CALLBACK_SECRET não configurado');\nconst signature = crypto.createHmac('sha256', secret).update(timestamp + '.' + raw).digest('hex');\nreturn [{json:{request:{body,raw,eventId,timestamp,signature,workspaceId: body.workspaceId || $('Registrar inbound no CRM').first().json.workspaceId}}}];"
+      },
+      "id": "30000000-0000-4000-8000-000000000044",
+      "name": "Preparar evento de decisão",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5740,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.CRM_API_URL + '/internal/n8n/automation-events' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "X-N8N-Timestamp",
+              "value": "={{ $json.request.timestamp }}"
+            },
+            {
+              "name": "X-N8N-Signature",
+              "value": "={{ $json.request.signature }}"
+            },
+            {
+              "name": "X-N8N-Event-Id",
+              "value": "={{ $json.request.eventId }}"
+            },
+            {
+              "name": "X-Workspace-Id",
+              "value": "={{ $json.request.workspaceId }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.request.raw }}",
+        "options": {}
+      },
+      "id": "30000000-0000-4000-8000-000000000045",
+      "name": "Registrar decisão da automação",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        5960,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst body = {};\nconst eventId = 'pre-send-context:' + $('Registrar inbound no CRM').first().json.messageId;\nconst timestamp = String(Date.now());\nconst raw = JSON.stringify(body);\nconst secret = String($env.N8N_CALLBACK_SECRET || '');\nif (!secret) throw new Error('N8N_CALLBACK_SECRET não configurado');\nconst signature = crypto.createHmac('sha256', secret).update(timestamp + '.' + raw).digest('hex');\nreturn [{json:{request:{body,raw,eventId,timestamp,signature,workspaceId: body.workspaceId || $('Registrar inbound no CRM').first().json.workspaceId}}}];"
+      },
+      "id": "30000000-0000-4000-8000-000000000046",
+      "name": "Reconsultar contexto antes do envio",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6180,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.CRM_API_URL + '/internal/n8n/conversations/' + $('Registrar inbound no CRM').first().json.conversationId + '/context' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "X-N8N-Timestamp",
+              "value": "={{ $json.request.timestamp }}"
+            },
+            {
+              "name": "X-N8N-Signature",
+              "value": "={{ $json.request.signature }}"
+            },
+            {
+              "name": "X-N8N-Event-Id",
+              "value": "={{ $json.request.eventId }}"
+            },
+            {
+              "name": "X-Workspace-Id",
+              "value": "={{ $json.request.workspaceId }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "30000000-0000-4000-8000-000000000047",
+      "name": "Contexto imediatamente antes do envio",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        6400,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.automatable === true && $json.automationGeneration === $('Consultar contexto CRM').first().json.automationGeneration }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "30000000-0000-4000-8000-000000000048",
+      "name": "Ainda pode responder?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        6620,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto=require('crypto');\nconst decision=$('Classificador determinístico').first().json;\nconst conversation=$('Registrar inbound no CRM').first().json;\nconst responseId=crypto.createHash('sha256').update(conversation.conversationId+conversation.messageId+'03-n8n-primary-automation:'+decision.type).digest('hex');\nconst body = {eventId:'send:'+responseId,conversationId:conversation.conversationId,sourceMessageId:conversation.messageId,responseId,automationGeneration:$('Consultar contexto CRM').first().json.automationGeneration,type:decision.type,text:decision.response,interactive:decision.interactive||null,attachments:[],metadata:{origin:'N8N',workflowId:'03-n8n-primary-automation',executionId:String($execution.id),intent:decision.intent,promotional:false}};\nconst eventId = 'send:' + responseId;\nconst timestamp = String(Date.now());\nconst raw = JSON.stringify(body);\nconst secret = String($env.N8N_CALLBACK_SECRET || '');\nif (!secret) throw new Error('N8N_CALLBACK_SECRET não configurado');\nconst signature = crypto.createHmac('sha256', secret).update(timestamp + '.' + raw).digest('hex');\nreturn [{json:{responseId,request:{body,raw,eventId,timestamp,signature,workspaceId: body.workspaceId || $('Registrar inbound no CRM').first().json.workspaceId}}}];"
+      },
+      "id": "30000000-0000-4000-8000-000000000049",
+      "name": "Assinar solicitação de envio",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6840,
+        -360
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.CRM_API_URL + '/internal/n8n/messages/send' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "X-N8N-Timestamp",
+              "value": "={{ $json.request.timestamp }}"
+            },
+            {
+              "name": "X-N8N-Signature",
+              "value": "={{ $json.request.signature }}"
+            },
+            {
+              "name": "X-N8N-Event-Id",
+              "value": "={{ $json.request.eventId }}"
+            },
+            {
+              "name": "X-Workspace-Id",
+              "value": "={{ $json.request.workspaceId }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.request.raw }}",
+        "options": {}
+      },
+      "id": "30000000-0000-4000-8000-000000000050",
+      "name": "Solicitar transporte seguro ao CRM",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        7060,
+        -360
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {},
+      "id": "30000000-0000-4000-8000-000000000051",
+      "name": "Registrar conclusão do webhook",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        7280,
+        -360
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 30,
+        "unit": "minutes"
+      },
+      "id": "30000000-0000-4000-8000-000000000052",
+      "name": "Aguardar follow-up no n8n",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        7280,
+        -560
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst body = {};\nconst eventId = 'followup-context:' + $('Registrar inbound no CRM').first().json.messageId;\nconst timestamp = String(Date.now());\nconst raw = JSON.stringify(body);\nconst secret = String($env.N8N_CALLBACK_SECRET || '');\nif (!secret) throw new Error('N8N_CALLBACK_SECRET não configurado');\nconst signature = crypto.createHmac('sha256', secret).update(timestamp + '.' + raw).digest('hex');\nreturn [{json:{request:{body,raw,eventId,timestamp,signature,workspaceId: body.workspaceId || $('Registrar inbound no CRM').first().json.workspaceId}}}];"
+      },
+      "id": "30000000-0000-4000-8000-000000000053",
+      "name": "Assinar rechecagem do follow-up",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        7500,
+        -560
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.CRM_API_URL + '/internal/n8n/conversations/' + $('Registrar inbound no CRM').first().json.conversationId + '/context' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "X-N8N-Timestamp",
+              "value": "={{ $json.request.timestamp }}"
+            },
+            {
+              "name": "X-N8N-Signature",
+              "value": "={{ $json.request.signature }}"
+            },
+            {
+              "name": "X-N8N-Event-Id",
+              "value": "={{ $json.request.eventId }}"
+            },
+            {
+              "name": "X-Workspace-Id",
+              "value": "={{ $json.request.workspaceId }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "30000000-0000-4000-8000-000000000054",
+      "name": "Reconsultar contexto do follow-up",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        7720,
+        -560
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.automatable === true && $json.automationGeneration === $('Consultar contexto CRM').first().json.automationGeneration && $json.marketingConsent === 'PENDING' && $json.recentMessages.filter(message => message.direction === 'INBOUND').at(-1)?.id === $('Registrar inbound no CRM').first().json.messageId }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "30000000-0000-4000-8000-000000000055",
+      "name": "Follow-up ainda permitido?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        7940,
+        -560
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto=require('crypto');\nconst conversation=$('Registrar inbound no CRM').first().json;\nconst responseId=crypto.createHash('sha256').update(conversation.conversationId+conversation.messageId+'03-n8n-primary-automation:consent-followup').digest('hex');\nconst body = {eventId:'send:'+responseId,conversationId:conversation.conversationId,sourceMessageId:conversation.messageId,responseId,automationGeneration:$('Consultar contexto CRM').first().json.automationGeneration,type:'TEXT',text:'Você gostaria de receber novidades e promoções da Sucupira Naturale? Responda SIM ou NÃO.',interactive:null,attachments:[],primary:false,metadata:{origin:'N8N',workflowId:'03-n8n-primary-automation',executionId:String($execution.id),intent:'CONSENT_INVITE',promotional:false}};\nconst eventId = 'send:' + responseId;\nconst timestamp = String(Date.now());\nconst raw = JSON.stringify(body);\nconst secret = String($env.N8N_CALLBACK_SECRET || '');\nif (!secret) throw new Error('N8N_CALLBACK_SECRET não configurado');\nconst signature = crypto.createHmac('sha256', secret).update(timestamp + '.' + raw).digest('hex');\nreturn [{json:{responseId,request:{body,raw,eventId,timestamp,signature,workspaceId: body.workspaceId || $('Registrar inbound no CRM').first().json.workspaceId}}}];"
+      },
+      "id": "30000000-0000-4000-8000-000000000056",
+      "name": "Assinar convite de consentimento",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        8160,
+        -660
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.CRM_API_URL + '/internal/n8n/messages/send' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "X-N8N-Timestamp",
+              "value": "={{ $json.request.timestamp }}"
+            },
+            {
+              "name": "X-N8N-Signature",
+              "value": "={{ $json.request.signature }}"
+            },
+            {
+              "name": "X-N8N-Event-Id",
+              "value": "={{ $json.request.eventId }}"
+            },
+            {
+              "name": "X-Workspace-Id",
+              "value": "={{ $json.request.workspaceId }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.request.raw }}",
+        "options": {}
+      },
+      "id": "30000000-0000-4000-8000-000000000057",
+      "name": "Solicitar follow-up seguro ao CRM",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        8380,
+        -660
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "30000000-0000-4000-8000-000000000058",
+      "name": "Encerrar follow-up sem envio",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        8160,
+        -460
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "30000000-0000-4000-8000-000000000059",
+      "name": "Encerrar sem automação",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        2800,
+        120
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "30000000-0000-4000-8000-000000000060",
+      "name": "Registrar conflito ou estado alterado",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        6840,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 5
+            }
+          ]
+        }
+      },
+      "id": "30000000-0000-4000-8000-000000000061",
+      "name": "Agendamento de campanhas pelo n8n",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst body = {};\nconst eventId = 'campaign-scan:' + Date.now();\nconst timestamp = String(Date.now());\nconst raw = JSON.stringify(body);\nconst secret = String($env.N8N_CALLBACK_SECRET || '');\nif (!secret) throw new Error('N8N_CALLBACK_SECRET não configurado');\nconst signature = crypto.createHmac('sha256', secret).update(timestamp + '.' + raw).digest('hex');\nreturn [{json:{request:{body,raw,eventId,timestamp,signature,workspaceId: $env.N8N_CRM_WORKSPACE_ID}}}];"
+      },
+      "id": "30000000-0000-4000-8000-000000000062",
+      "name": "Assinar consulta de campanhas",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.CRM_API_URL + '/internal/n8n/campaigns/actionable' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "X-N8N-Timestamp",
+              "value": "={{ $json.request.timestamp }}"
+            },
+            {
+              "name": "X-N8N-Signature",
+              "value": "={{ $json.request.signature }}"
+            },
+            {
+              "name": "X-N8N-Event-Id",
+              "value": "={{ $json.request.eventId }}"
+            },
+            {
+              "name": "X-Workspace-Id",
+              "value": "={{ $json.request.workspaceId }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "30000000-0000-4000-8000-000000000063",
+      "name": "Consultar campanhas aprovadas",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return ($json.campaigns||[]).map(campaign=>({json:campaign}));"
+      },
+      "id": "30000000-0000-4000-8000-000000000064",
+      "name": "Separar campanhas acionáveis",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst body = {eventId:'campaign-start:'+$json.id};\nconst eventId = 'campaign-start:' + $json.id;\nconst timestamp = String(Date.now());\nconst raw = JSON.stringify(body);\nconst secret = String($env.N8N_CALLBACK_SECRET || '');\nif (!secret) throw new Error('N8N_CALLBACK_SECRET não configurado');\nconst signature = crypto.createHmac('sha256', secret).update(timestamp + '.' + raw).digest('hex');\nreturn [{json:{request:{body,raw,eventId,timestamp,signature,workspaceId: $env.N8N_CRM_WORKSPACE_ID}}}];"
+      },
+      "id": "30000000-0000-4000-8000-000000000065",
+      "name": "Assinar início decidido pelo n8n",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.CRM_API_URL + '/internal/n8n/campaigns/' + $('Separar campanhas acionáveis').item.json.id + '/start' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "X-N8N-Timestamp",
+              "value": "={{ $json.request.timestamp }}"
+            },
+            {
+              "name": "X-N8N-Signature",
+              "value": "={{ $json.request.signature }}"
+            },
+            {
+              "name": "X-N8N-Event-Id",
+              "value": "={{ $json.request.eventId }}"
+            },
+            {
+              "name": "X-Workspace-Id",
+              "value": "={{ $json.request.workspaceId }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.request.raw }}",
+        "options": {}
+      },
+      "id": "30000000-0000-4000-8000-000000000066",
+      "name": "Solicitar materialização e transporte",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1200,
+        520
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "30000000-0000-4000-8000-000000000067",
+      "name": "Campanha materializada; transporte técnico no CRM",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1440,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "content": "N8N É O MOTOR EXCLUSIVO\n\nUAZAPI → n8n → CRM → provider.\n\nCadastre credenciais novas para Redis isolado, OpenAI e memória antes do canário. Não adicione token UAZAPI neste workflow. O CRM executa todo transporte físico. Mantenha active=false e N8N_DRY_RUN=true até o checklist de cutover.",
+        "height": 300,
+        "width": 520
+      },
+      "id": "30000000-0000-4000-8000-000000000068",
+      "name": "Arquitetura e credenciais",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2000,
+        -700
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook UAZAPI primário": {
+      "main": [
+        [
+          {
+            "node": "Validar e normalizar UAZAPI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar e normalizar UAZAPI": {
+      "main": [
+        [
+          {
+            "node": "Payload processável?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Payload processável?": {
+      "main": [
+        [
+          {
+            "node": "Dry run ativo?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Encerrar sem automação",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dry run ativo?": {
+      "main": [
+        [
+          {
+            "node": "Deduplicação permanente no CRM (dry run)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Redis n8n - deduplicar messageId",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Deduplicação permanente no CRM (dry run)": {
+      "main": [
+        [
+          {
+            "node": "Preparar registro inbound",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Redis n8n - deduplicar messageId": {
+      "main": [
+        [
+          {
+            "node": "Primeira execução Redis?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Primeira execução Redis?": {
+      "main": [
+        [
+          {
+            "node": "Preparar registro inbound",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Encerrar sem automação",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar registro inbound": {
+      "main": [
+        [
+          {
+            "node": "Registrar inbound no CRM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Registrar inbound no CRM": {
+      "main": [
+        [
+          {
+            "node": "Preparar consulta de contexto",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Encerrar sem automação",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar consulta de contexto": {
+      "main": [
+        [
+          {
+            "node": "Consultar contexto CRM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar contexto CRM": {
+      "main": [
+        [
+          {
+            "node": "ACTIVE e conversa aberta?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ACTIVE e conversa aberta?": {
+      "main": [
+        [
+          {
+            "node": "Buffer em dry run?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Encerrar sem automação",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buffer em dry run?": {
+      "main": [
+        [
+          {
+            "node": "Aguardar buffer sintético",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Redis n8n - guardar fragmento",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aguardar buffer sintético": {
+      "main": [
+        [
+          {
+            "node": "Mensagem é áudio?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Redis n8n - guardar fragmento": {
+      "main": [
+        [
+          {
+            "node": "Buffer de aproximadamente 9 segundos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buffer de aproximadamente 9 segundos": {
+      "main": [
+        [
+          {
+            "node": "Redis n8n - buscar fragmentos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Redis n8n - buscar fragmentos": {
+      "main": [
+        [
+          {
+            "node": "Agregar fragmentos do buffer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agregar fragmentos do buffer": {
+      "main": [
+        [
+          {
+            "node": "Redis n8n - limpar buffer consumido",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Redis n8n - limpar buffer consumido": {
+      "main": [
+        [
+          {
+            "node": "Mensagem é áudio?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mensagem é áudio?": {
+      "main": [
+        [
+          {
+            "node": "Áudio em dry run?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Classificador determinístico",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Áudio em dry run?": {
+      "main": [
+        [
+          {
+            "node": "Transcrição sintética apenas no dry run",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Assinar download técnico de mídia",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Assinar download técnico de mídia": {
+      "main": [
+        [
+          {
+            "node": "Baixar mídia via CRM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Baixar mídia via CRM": {
+      "main": [
+        [
+          {
+            "node": "Transcrever áudio com OpenAI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transcrição sintética apenas no dry run": {
+      "main": [
+        [
+          {
+            "node": "Classificador determinístico",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transcrever áudio com OpenAI": {
+      "main": [
+        [
+          {
+            "node": "Classificador determinístico",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classificador determinístico": {
+      "main": [
+        [
+          {
+            "node": "Precisa do agente de IA?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Precisa do agente de IA?": {
+      "main": [
+        [
+          {
+            "node": "IA em dry run?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Resposta determinística e menus",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IA em dry run?": {
+      "main": [
+        [
+          {
+            "node": "Resposta simulada do agente no dry run",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Agente de IA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agente de IA": {
+      "main": [
+        [
+          {
+            "node": "Validar resposta da IA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Modelo OpenAI do agente": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Agente de IA",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Memória curta PostgreSQL": {
+      "ai_memory": [
+        [
+          {
+            "node": "Agente de IA",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resposta simulada do agente no dry run": {
+      "main": [
+        [
+          {
+            "node": "Decisão exige estado permanente?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar resposta da IA": {
+      "main": [
+        [
+          {
+            "node": "Decisão exige estado permanente?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resposta determinística e menus": {
+      "main": [
+        [
+          {
+            "node": "Decisão exige estado permanente?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decisão exige estado permanente?": {
+      "main": [
+        [
+          {
+            "node": "Assinar atualização de estado",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Decisão é consentimento?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Assinar atualização de estado": {
+      "main": [
+        [
+          {
+            "node": "Persistir quantidade loja link e pipeline",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Persistir quantidade loja link e pipeline": {
+      "main": [
+        [
+          {
+            "node": "Preparar evento de decisão",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decisão é consentimento?": {
+      "main": [
+        [
+          {
+            "node": "Assinar opt-in ou opt-out",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Decisão é handoff?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Assinar opt-in ou opt-out": {
+      "main": [
+        [
+          {
+            "node": "Persistir opt-in opt-out e supressão",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Persistir opt-in opt-out e supressão": {
+      "main": [
+        [
+          {
+            "node": "Preparar evento de decisão",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decisão é handoff?": {
+      "main": [
+        [
+          {
+            "node": "Assinar handoff",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Preparar evento de decisão",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Assinar handoff": {
+      "main": [
+        [
+          {
+            "node": "Registrar handoff no CRM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Registrar handoff no CRM": {
+      "main": [
+        [
+          {
+            "node": "Preparar evento de decisão",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar evento de decisão": {
+      "main": [
+        [
+          {
+            "node": "Registrar decisão da automação",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Registrar decisão da automação": {
+      "main": [
+        [
+          {
+            "node": "Reconsultar contexto antes do envio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reconsultar contexto antes do envio": {
+      "main": [
+        [
+          {
+            "node": "Contexto imediatamente antes do envio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Contexto imediatamente antes do envio": {
+      "main": [
+        [
+          {
+            "node": "Ainda pode responder?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ainda pode responder?": {
+      "main": [
+        [
+          {
+            "node": "Assinar solicitação de envio",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Registrar conflito ou estado alterado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Assinar solicitação de envio": {
+      "main": [
+        [
+          {
+            "node": "Solicitar transporte seguro ao CRM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Solicitar transporte seguro ao CRM": {
+      "main": [
+        [
+          {
+            "node": "Registrar conclusão do webhook",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Aguardar follow-up no n8n",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Registrar conflito ou estado alterado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aguardar follow-up no n8n": {
+      "main": [
+        [
+          {
+            "node": "Assinar rechecagem do follow-up",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Assinar rechecagem do follow-up": {
+      "main": [
+        [
+          {
+            "node": "Reconsultar contexto do follow-up",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reconsultar contexto do follow-up": {
+      "main": [
+        [
+          {
+            "node": "Follow-up ainda permitido?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Follow-up ainda permitido?": {
+      "main": [
+        [
+          {
+            "node": "Assinar convite de consentimento",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Encerrar follow-up sem envio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Assinar convite de consentimento": {
+      "main": [
+        [
+          {
+            "node": "Solicitar follow-up seguro ao CRM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agendamento de campanhas pelo n8n": {
+      "main": [
+        [
+          {
+            "node": "Assinar consulta de campanhas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Assinar consulta de campanhas": {
+      "main": [
+        [
+          {
+            "node": "Consultar campanhas aprovadas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar campanhas aprovadas": {
+      "main": [
+        [
+          {
+            "node": "Separar campanhas acionáveis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Separar campanhas acionáveis": {
+      "main": [
+        [
+          {
+            "node": "Assinar início decidido pelo n8n",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Assinar início decidido pelo n8n": {
+      "main": [
+        [
+          {
+            "node": "Solicitar materialização e transporte",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Solicitar materialização e transporte": {
+      "main": [
+        [
+          {
+            "node": "Campanha materializada; transporte técnico no CRM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveExecutionProgress": true
+  },
+  "tags": []
+}

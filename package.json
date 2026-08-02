@@ -1,0 +1,33 @@
+{
+  "name": "sucupira-60-crm",
+  "version": "1.0.0",
+  "private": true,
+  "packageManager": "pnpm@11.9.0",
+  "engines": {
+    "node": ">=22.0.0",
+    "pnpm": ">=11.0.0"
+  },
+  "scripts": {
+    "env:local": "node scripts/generate-local-env.mjs",
+    "build": "turbo run build",
+    "dev": "turbo run dev --parallel",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "test:e2e": "pnpm --filter @sucupira/web test:e2e",
+    "test:integration": "tsx scripts/integration-smoke-test.ts",
+    "db:generate": "pnpm --filter @sucupira/database generate",
+    "db:migrate": "pnpm --filter @sucupira/database migrate",
+    "db:seed": "pnpm --filter @sucupira/database seed",
+    "prisma": "node scripts/with-root-env.mjs prisma",
+    "format": "prettier --write .",
+    "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
+  },
+  "devDependencies": {
+    "prettier": "3.6.2",
+    "socket.io-client": "4.8.3",
+    "tsx": "4.20.5",
+    "turbo": "2.10.8",
+    "typescript": "5.9.3"
+  }
+}

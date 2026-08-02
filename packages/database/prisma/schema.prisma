@@ -1,0 +1,881 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Provider {
+  META_CLOUD_API
+  UAZAPI
+}
+
+enum RoleCode {
+  ADMIN
+  SUPERVISOR
+  AGENT
+  VIEWER
+}
+
+enum ConversationStatus {
+  OPEN
+  WAITING_AGENT
+  WAITING_CUSTOMER
+  RESOLVED
+}
+
+enum AutomationMode {
+  ACTIVE
+  PAUSED
+  HUMAN
+}
+
+enum LegacyConversationState {
+  main_menu
+  waiting_quantity
+  waiting_store
+  human_handoff
+}
+
+enum MessageDirection {
+  INBOUND
+  OUTBOUND
+}
+
+enum MessageAuthorType {
+  CUSTOMER
+  AI
+  AUTOMATION
+  AGENT
+  SYSTEM
+}
+
+enum MessageType {
+  TEXT
+  IMAGE
+  DOCUMENT
+  AUDIO
+  VIDEO
+  INTERACTIVE
+  TEMPLATE
+  SYSTEM
+  UNKNOWN
+}
+
+enum DeliveryStatus {
+  QUEUED
+  SIMULATED
+  SENT
+  DELIVERED
+  READ
+  FAILED
+}
+
+enum ConsentStatus {
+  PENDING
+  GRANTED
+  DENIED
+  REVOKED
+}
+
+enum ConsentPurpose {
+  CUSTOMER_SERVICE
+  MARKETING
+  PROMOTIONS
+}
+
+enum TemplateStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  PAUSED
+  DISABLED
+  UNAVAILABLE
+}
+
+enum CampaignStatus {
+  DRAFT
+  SCHEDULED
+  PROCESSING
+  PAUSED
+  COMPLETED
+  CANCELLED
+  FAILED
+}
+
+enum CampaignRecipientStatus {
+  PENDING
+  QUEUED
+  SENT
+  DELIVERED
+  READ
+  REPLIED
+  FAILED
+  SKIPPED
+  OPTED_OUT
+  CANCELLED
+}
+
+enum OrderStatus {
+  PENDING
+  PAID
+  FULFILLED
+  CANCELLED
+  REFUNDED
+}
+
+enum WebhookState {
+  RECEIVED
+  PROCESSED
+  DUPLICATE
+  FAILED
+}
+
+model Workspace {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String
+  slug      String   @unique
+  timezone  String   @default("America/Sao_Paulo")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  createdBy String?  @db.Uuid @map("created_by")
+  updatedBy String?  @db.Uuid @map("updated_by")
+
+  @@map("workspaces")
+}
+
+model User {
+  id           String    @id @default(uuid()) @db.Uuid
+  workspaceId  String    @db.Uuid @map("workspace_id")
+  email        String
+  name         String
+  passwordHash String    @map("password_hash")
+  active       Boolean   @default(true)
+  lastLoginAt  DateTime? @map("last_login_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+  createdBy    String?   @db.Uuid @map("created_by")
+  updatedBy    String?   @db.Uuid @map("updated_by")
+
+  @@unique([workspaceId, email])
+  @@index([workspaceId, active])
+  @@map("users")
+}
+
+model Role {
+  id          String   @id @default(uuid()) @db.Uuid
+  workspaceId String   @db.Uuid @map("workspace_id")
+  code        RoleCode
+  name        String
+  permissions Json
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  createdBy   String?  @db.Uuid @map("created_by")
+  updatedBy   String?  @db.Uuid @map("updated_by")
+
+  @@unique([workspaceId, code])
+  @@map("roles")
+}
+
+model WorkspaceMember {
+  id          String   @id @default(uuid()) @db.Uuid
+  workspaceId String   @db.Uuid @map("workspace_id")
+  userId      String   @db.Uuid @map("user_id")
+  roleId      String   @db.Uuid @map("role_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  createdBy   String?  @db.Uuid @map("created_by")
+  updatedBy   String?  @db.Uuid @map("updated_by")
+
+  @@unique([workspaceId, userId])
+  @@index([workspaceId, roleId])
+  @@map("workspace_members")
+}
+
+model ProviderAccount {
+  id                   String   @id @default(uuid()) @db.Uuid
+  workspaceId          String   @db.Uuid @map("workspace_id")
+  provider             Provider
+  name                 String
+  externalId           String?  @map("external_id")
+  encryptedCredentials String   @map("encrypted_credentials") @db.Text
+  active               Boolean  @default(true)
+  metadata             Json?
+  createdAt            DateTime @default(now()) @map("created_at")
+  updatedAt            DateTime @updatedAt @map("updated_at")
+  createdBy            String?  @db.Uuid @map("created_by")
+  updatedBy            String?  @db.Uuid @map("updated_by")
+
+  @@unique([workspaceId, provider, externalId])
+  @@map("provider_accounts")
+}
+
+model Channel {
+  id                String   @id @default(uuid()) @db.Uuid
+  workspaceId       String   @db.Uuid @map("workspace_id")
+  provider          Provider
+  providerAccountId String   @db.Uuid @map("provider_account_id")
+  externalId        String   @map("external_id")
+  displayName       String   @map("display_name")
+  phoneE164         String   @map("phone_e164")
+  active            Boolean  @default(true)
+  metadata          Json?
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+  createdBy         String?  @db.Uuid @map("created_by")
+  updatedBy         String?  @db.Uuid @map("updated_by")
+
+  @@unique([providerAccountId, externalId])
+  @@index([workspaceId, provider])
+  @@map("channels")
+}
+
+model Contact {
+  id                String    @id @default(uuid()) @db.Uuid
+  workspaceId       String    @db.Uuid @map("workspace_id")
+  name              String?
+  phoneE164         String    @map("phone_e164")
+  phoneOriginal     String    @map("phone_original")
+  source            String?
+  state             String?
+  city              String?
+  interestKit       String?   @map("interest_kit")
+  interestStore     String?   @map("interest_store")
+  firstInteractionAt DateTime? @map("first_interaction_at")
+  lastInteractionAt DateTime? @map("last_interaction_at")
+  anonymizedAt      DateTime? @map("anonymized_at")
+  metadata          Json?
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+  createdBy         String?   @db.Uuid @map("created_by")
+  updatedBy         String?   @db.Uuid @map("updated_by")
+
+  @@unique([workspaceId, phoneE164])
+  @@index([workspaceId, lastInteractionAt])
+  @@map("contacts")
+}
+
+model ContactChannel {
+  id                String   @id @default(uuid()) @db.Uuid
+  workspaceId       String   @db.Uuid @map("workspace_id")
+  contactId         String   @db.Uuid @map("contact_id")
+  channelId         String   @db.Uuid @map("channel_id")
+  provider          Provider
+  providerAccountId String   @db.Uuid @map("provider_account_id")
+  externalId        String   @map("external_id")
+  phoneE164         String   @map("phone_e164")
+  metadata          Json?
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+  createdBy         String?  @db.Uuid @map("created_by")
+  updatedBy         String?  @db.Uuid @map("updated_by")
+
+  @@unique([channelId, externalId])
+  @@unique([contactId, channelId])
+  @@map("contact_channels")
+}
+
+model Conversation {
+  id                 String                  @id @default(uuid()) @db.Uuid
+  workspaceId        String                  @db.Uuid @map("workspace_id")
+  contactId          String                  @db.Uuid @map("contact_id")
+  channelId          String                  @db.Uuid @map("channel_id")
+  provider           Provider
+  providerAccountId  String                  @db.Uuid @map("provider_account_id")
+  externalId         String?                 @map("external_id")
+  status             ConversationStatus      @default(OPEN)
+  automationMode     AutomationMode          @default(ACTIVE) @map("automation_mode")
+  automationGeneration Int                   @default(0) @map("automation_generation")
+  automationState    String                  @default("main_menu") @map("automation_state")
+  legacyState        LegacyConversationState @default(main_menu) @map("legacy_state")
+  selectedQuantity   Int?                    @map("selected_quantity")
+  selectedStore      String?                 @map("selected_store")
+  lastPurchaseLink   String?                 @map("last_purchase_link") @db.Text
+  automationMetadata Json?                   @map("automation_metadata")
+  assignedUserId     String?                 @db.Uuid @map("assigned_user_id")
+  humanHandoffAt     DateTime?               @map("human_handoff_at")
+  humanHandoffReason String?                 @map("human_handoff_reason")
+  resolvedAt         DateTime?               @map("resolved_at")
+  lastMessageAt      DateTime?               @map("last_message_at")
+  unreadCount        Int                     @default(0) @map("unread_count")
+  metadata           Json?
+  createdAt          DateTime                @default(now()) @map("created_at")
+  updatedAt          DateTime                @updatedAt @map("updated_at")
+  createdBy          String?                 @db.Uuid @map("created_by")
+  updatedBy          String?                 @db.Uuid @map("updated_by")
+
+  @@index([channelId, contactId, status])
+  @@index([workspaceId, status, lastMessageAt])
+  @@index([workspaceId, assignedUserId])
+  @@map("conversations")
+}
+
+model ConversationAssignment {
+  id             String    @id @default(uuid()) @db.Uuid
+  workspaceId    String    @db.Uuid @map("workspace_id")
+  conversationId String    @db.Uuid @map("conversation_id")
+  userId         String    @db.Uuid @map("user_id")
+  assignedAt     DateTime  @default(now()) @map("assigned_at")
+  unassignedAt   DateTime? @map("unassigned_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+  createdBy      String?   @db.Uuid @map("created_by")
+  updatedBy      String?   @db.Uuid @map("updated_by")
+
+  @@index([workspaceId, conversationId, assignedAt])
+  @@map("conversation_assignments")
+}
+
+model Message {
+  id                String            @id @default(uuid()) @db.Uuid
+  workspaceId       String            @db.Uuid @map("workspace_id")
+  conversationId    String            @db.Uuid @map("conversation_id")
+  contactId         String            @db.Uuid @map("contact_id")
+  channelId         String            @db.Uuid @map("channel_id")
+  provider          Provider
+  providerAccountId String            @db.Uuid @map("provider_account_id")
+  providerMessageId String            @map("provider_message_id")
+  sourceMessageId   String?           @db.Uuid @map("source_message_id")
+  responseId        String?           @unique @map("response_id")
+  automationGeneration Int?           @map("automation_generation")
+  isPrimaryResponse Boolean           @default(false) @map("is_primary_response")
+  externalId        String?           @map("external_id")
+  direction         MessageDirection
+  authorType        MessageAuthorType @map("author_type")
+  type              MessageType
+  text              String?           @db.Text
+  interactiveId     String?           @map("interactive_id")
+  status            DeliveryStatus    @default(QUEUED)
+  sentAt            DateTime?         @map("sent_at")
+  deliveredAt       DateTime?         @map("delivered_at")
+  readAt            DateTime?         @map("read_at")
+  failedAt          DateTime?         @map("failed_at")
+  simulatedAt       DateTime?         @map("simulated_at")
+  rawPayload        Json?             @map("raw_payload")
+  metadata          Json?
+  createdAt         DateTime          @default(now()) @map("created_at")
+  updatedAt         DateTime          @updatedAt @map("updated_at")
+  createdBy         String?           @db.Uuid @map("created_by")
+  updatedBy         String?           @db.Uuid @map("updated_by")
+
+  @@unique([providerAccountId, providerMessageId])
+  @@index([workspaceId, conversationId, createdAt])
+  @@index([workspaceId, sourceMessageId])
+  @@map("messages")
+}
+
+model MessageStatusEvent {
+  id                String         @id @default(uuid()) @db.Uuid
+  workspaceId       String         @db.Uuid @map("workspace_id")
+  messageId         String         @db.Uuid @map("message_id")
+  provider          Provider
+  providerAccountId String         @db.Uuid @map("provider_account_id")
+  externalId        String?        @map("external_id")
+  status            DeliveryStatus
+  occurredAt        DateTime       @map("occurred_at")
+  rawPayload        Json?          @map("raw_payload")
+  metadata          Json?
+  createdAt         DateTime       @default(now()) @map("created_at")
+  updatedAt         DateTime       @updatedAt @map("updated_at")
+  createdBy         String?        @db.Uuid @map("created_by")
+  updatedBy         String?        @db.Uuid @map("updated_by")
+
+  @@unique([providerAccountId, externalId])
+  @@index([messageId, occurredAt])
+  @@map("message_status_events")
+}
+
+model MessageAttachment {
+  id                String   @id @default(uuid()) @db.Uuid
+  workspaceId       String   @db.Uuid @map("workspace_id")
+  messageId         String   @db.Uuid @map("message_id")
+  provider          Provider
+  providerAccountId String   @db.Uuid @map("provider_account_id")
+  externalId        String?  @map("external_id")
+  storageKey        String?  @map("storage_key")
+  mimeType          String   @map("mime_type")
+  fileName          String?  @map("file_name")
+  sizeBytes         Int?     @map("size_bytes")
+  checksumSha256    String?  @map("checksum_sha256")
+  rawPayload        Json?    @map("raw_payload")
+  metadata          Json?
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+  createdBy         String?  @db.Uuid @map("created_by")
+  updatedBy         String?  @db.Uuid @map("updated_by")
+
+  @@unique([providerAccountId, externalId])
+  @@map("message_attachments")
+}
+
+model WebhookEvent {
+  id                String       @id @default(uuid()) @db.Uuid
+  workspaceId       String       @db.Uuid @map("workspace_id")
+  provider          Provider
+  providerAccountId String       @db.Uuid @map("provider_account_id")
+  externalId        String       @map("external_id")
+  eventType         String       @map("event_type")
+  state             WebhookState @default(RECEIVED)
+  attempts          Int          @default(0)
+  rawPayload        Json         @map("raw_payload")
+  metadata          Json?
+  errorCode         String?      @map("error_code")
+  errorMessage      String?      @map("error_message")
+  processedAt       DateTime?    @map("processed_at")
+  createdAt         DateTime     @default(now()) @map("created_at")
+  updatedAt         DateTime     @updatedAt @map("updated_at")
+  createdBy         String?      @db.Uuid @map("created_by")
+  updatedBy         String?      @db.Uuid @map("updated_by")
+
+  @@unique([providerAccountId, externalId])
+  @@index([workspaceId, state, createdAt])
+  @@map("webhook_events")
+}
+
+model Tag {
+  id          String   @id @default(uuid()) @db.Uuid
+  workspaceId String   @db.Uuid @map("workspace_id")
+  name        String
+  color       String   @default("#667085")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  createdBy   String?  @db.Uuid @map("created_by")
+  updatedBy   String?  @db.Uuid @map("updated_by")
+
+  @@unique([workspaceId, name])
+  @@map("tags")
+}
+
+model ContactTag {
+  id          String   @id @default(uuid()) @db.Uuid
+  workspaceId String   @db.Uuid @map("workspace_id")
+  contactId   String   @db.Uuid @map("contact_id")
+  tagId       String   @db.Uuid @map("tag_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  createdBy   String?  @db.Uuid @map("created_by")
+  updatedBy   String?  @db.Uuid @map("updated_by")
+
+  @@unique([contactId, tagId])
+  @@map("contact_tags")
+}
+
+model ConversationTag {
+  id             String   @id @default(uuid()) @db.Uuid
+  workspaceId    String   @db.Uuid @map("workspace_id")
+  conversationId String   @db.Uuid @map("conversation_id")
+  tagId          String   @db.Uuid @map("tag_id")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+  createdBy      String?  @db.Uuid @map("created_by")
+  updatedBy      String?  @db.Uuid @map("updated_by")
+
+  @@unique([conversationId, tagId])
+  @@map("conversation_tags")
+}
+
+model InternalNote {
+  id             String   @id @default(uuid()) @db.Uuid
+  workspaceId    String   @db.Uuid @map("workspace_id")
+  conversationId String?  @db.Uuid @map("conversation_id")
+  contactId      String?  @db.Uuid @map("contact_id")
+  authorUserId   String   @db.Uuid @map("author_user_id")
+  body           String   @db.Text
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+  createdBy      String?  @db.Uuid @map("created_by")
+  updatedBy      String?  @db.Uuid @map("updated_by")
+
+  @@index([workspaceId, conversationId, createdAt])
+  @@map("internal_notes")
+}
+
+model PipelineStage {
+  id          String   @id @default(uuid()) @db.Uuid
+  workspaceId String   @db.Uuid @map("workspace_id")
+  name        String
+  position    Int
+  color       String
+  won         Boolean  @default(false)
+  lost        Boolean  @default(false)
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  createdBy   String?  @db.Uuid @map("created_by")
+  updatedBy   String?  @db.Uuid @map("updated_by")
+
+  @@unique([workspaceId, position])
+  @@unique([workspaceId, name])
+  @@map("pipeline_stages")
+}
+
+model Deal {
+  id             String    @id @default(uuid()) @db.Uuid
+  workspaceId    String    @db.Uuid @map("workspace_id")
+  contactId      String    @db.Uuid @map("contact_id")
+  conversationId String?   @db.Uuid @map("conversation_id")
+  stageId        String    @db.Uuid @map("stage_id")
+  assignedUserId String?   @db.Uuid @map("assigned_user_id")
+  title          String
+  estimatedValue Decimal?  @db.Decimal(14, 2) @map("estimated_value")
+  productKit     String?   @map("product_kit")
+  selectedStore  String?   @map("selected_store")
+  lossReason     String?   @map("loss_reason")
+  nextActionAt   DateTime? @map("next_action_at")
+  metadata       Json?
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+  createdBy      String?   @db.Uuid @map("created_by")
+  updatedBy      String?   @db.Uuid @map("updated_by")
+
+  @@index([workspaceId, stageId])
+  @@index([workspaceId, assignedUserId])
+  @@map("deals")
+}
+
+model DealStageHistory {
+  id          String   @id @default(uuid()) @db.Uuid
+  workspaceId String   @db.Uuid @map("workspace_id")
+  dealId      String   @db.Uuid @map("deal_id")
+  fromStageId String?  @db.Uuid @map("from_stage_id")
+  toStageId   String   @db.Uuid @map("to_stage_id")
+  changedAt   DateTime @default(now()) @map("changed_at")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  createdBy   String?  @db.Uuid @map("created_by")
+  updatedBy   String?  @db.Uuid @map("updated_by")
+
+  @@index([dealId, changedAt])
+  @@map("deal_stage_history")
+}
+
+model Consent {
+  id                     String         @id @default(uuid()) @db.Uuid
+  workspaceId            String         @db.Uuid @map("workspace_id")
+  contactId              String         @db.Uuid @map("contact_id")
+  purpose                ConsentPurpose
+  status                 ConsentStatus
+  occurredAt             DateTime       @map("occurred_at")
+  source                 String
+  presentedText          String?        @map("presented_text") @db.Text
+  receivedResponse       String?        @map("received_response") @db.Text
+  provider               Provider?
+  originatingMessageId   String?        @db.Uuid @map("originating_message_id")
+  ipAddress              String?        @map("ip_address")
+  evidence               Json?
+  revokedAt              DateTime?      @map("revoked_at")
+  revocationReason       String?        @map("revocation_reason")
+  createdAt              DateTime       @default(now()) @map("created_at")
+  updatedAt              DateTime       @updatedAt @map("updated_at")
+  createdBy              String?        @db.Uuid @map("created_by")
+  updatedBy              String?        @db.Uuid @map("updated_by")
+
+  @@index([workspaceId, contactId, purpose, occurredAt])
+  @@map("consents")
+}
+
+model SuppressionEntry {
+  id          String         @id @default(uuid()) @db.Uuid
+  workspaceId String         @db.Uuid @map("workspace_id")
+  contactId   String         @db.Uuid @map("contact_id")
+  purpose     ConsentPurpose
+  reason      String
+  source      String
+  active      Boolean        @default(true)
+  evidence    Json?
+  createdAt   DateTime       @default(now()) @map("created_at")
+  updatedAt   DateTime       @updatedAt @map("updated_at")
+  createdBy   String?        @db.Uuid @map("created_by")
+  updatedBy   String?        @db.Uuid @map("updated_by")
+
+  @@unique([workspaceId, contactId, purpose])
+  @@index([workspaceId, active])
+  @@map("suppression_entries")
+}
+
+model MessageTemplate {
+  id                String         @id @default(uuid()) @db.Uuid
+  workspaceId       String         @db.Uuid @map("workspace_id")
+  provider          Provider
+  providerAccountId String         @db.Uuid @map("provider_account_id")
+  externalId        String         @map("external_id")
+  name              String
+  language          String
+  category          String
+  status            TemplateStatus
+  components        Json
+  header            Json?
+  body              String?        @db.Text
+  footer            String?
+  buttons           Json?
+  parameters        Json?
+  examples          Json?
+  lastSyncedAt      DateTime?      @map("last_synced_at")
+  rawPayload        Json?          @map("raw_payload")
+  metadata          Json?
+  createdAt         DateTime       @default(now()) @map("created_at")
+  updatedAt         DateTime       @updatedAt @map("updated_at")
+  createdBy         String?        @db.Uuid @map("created_by")
+  updatedBy         String?        @db.Uuid @map("updated_by")
+
+  @@unique([providerAccountId, externalId])
+  @@unique([workspaceId, providerAccountId, name, language])
+  @@map("message_templates")
+}
+
+model Campaign {
+  id                       String         @id @default(uuid()) @db.Uuid
+  workspaceId              String         @db.Uuid @map("workspace_id")
+  channelId                String         @db.Uuid @map("channel_id")
+  provider                 Provider       @default(META_CLOUD_API)
+  providerAccountId        String         @db.Uuid @map("provider_account_id")
+  templateId               String         @db.Uuid @map("template_id")
+  name                     String
+  objective                String?
+  status                   CampaignStatus @default(DRAFT)
+  language                 String
+  parameters               Json?
+  scheduledAt              DateTime?      @map("scheduled_at")
+  startedAt                DateTime?      @map("started_at")
+  completedAt              DateTime?      @map("completed_at")
+  approvedAt               DateTime?      @map("approved_at")
+  approvedBy               String?        @db.Uuid @map("approved_by")
+  isTest                   Boolean        @default(false) @map("is_test")
+  sendWindowStart          String         @default("08:00") @map("send_window_start")
+  sendWindowEnd            String         @default("20:00") @map("send_window_end")
+  timezone                 String         @default("America/Sao_Paulo")
+  batchSize                Int            @default(50) @map("batch_size")
+  concurrency              Int            @default(3)
+  metadata                 Json?
+  createdAt                DateTime       @default(now()) @map("created_at")
+  updatedAt                DateTime       @updatedAt @map("updated_at")
+  createdBy                String?        @db.Uuid @map("created_by")
+  updatedBy                String?        @db.Uuid @map("updated_by")
+
+  @@index([workspaceId, status, scheduledAt])
+  @@map("campaigns")
+}
+
+model CampaignSegment {
+  id          String   @id @default(uuid()) @db.Uuid
+  workspaceId String   @db.Uuid @map("workspace_id")
+  campaignId  String   @db.Uuid @map("campaign_id")
+  name        String
+  rules       Json
+  previewCount Int?    @map("preview_count")
+  materializedAt DateTime? @map("materialized_at")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  createdBy   String?  @db.Uuid @map("created_by")
+  updatedBy   String?  @db.Uuid @map("updated_by")
+
+  @@unique([campaignId, name])
+  @@map("campaign_segments")
+}
+
+model CampaignRecipient {
+  id                String                  @id @default(uuid()) @db.Uuid
+  workspaceId       String                  @db.Uuid @map("workspace_id")
+  campaignId        String                  @db.Uuid @map("campaign_id")
+  contactId         String                  @db.Uuid @map("contact_id")
+  channelId         String                  @db.Uuid @map("channel_id")
+  provider          Provider
+  providerAccountId String                  @db.Uuid @map("provider_account_id")
+  status            CampaignRecipientStatus @default(PENDING)
+  providerMessageId String?                 @map("provider_message_id")
+  snapshot          Json
+  attempts          Int                     @default(0)
+  nextAttemptAt     DateTime?               @map("next_attempt_at")
+  lastErrorCode     String?                 @map("last_error_code")
+  lastErrorMessage  String?                 @map("last_error_message")
+  sentAt            DateTime?               @map("sent_at")
+  deliveredAt       DateTime?               @map("delivered_at")
+  readAt            DateTime?               @map("read_at")
+  repliedAt         DateTime?               @map("replied_at")
+  createdAt         DateTime                @default(now()) @map("created_at")
+  updatedAt         DateTime                @updatedAt @map("updated_at")
+  createdBy         String?                 @db.Uuid @map("created_by")
+  updatedBy         String?                 @db.Uuid @map("updated_by")
+
+  @@unique([campaignId, contactId])
+  @@index([workspaceId, campaignId, status, nextAttemptAt])
+  @@map("campaign_recipients")
+}
+
+model CampaignEvent {
+  id          String                  @id @default(uuid()) @db.Uuid
+  workspaceId String                  @db.Uuid @map("workspace_id")
+  campaignId  String                  @db.Uuid @map("campaign_id")
+  recipientId String?                 @db.Uuid @map("recipient_id")
+  eventType   String                  @map("event_type")
+  status      CampaignRecipientStatus?
+  occurredAt  DateTime                @default(now()) @map("occurred_at")
+  errorCode   String?                 @map("error_code")
+  metadata    Json?
+  createdAt   DateTime                @default(now()) @map("created_at")
+  updatedAt   DateTime                @updatedAt @map("updated_at")
+  createdBy   String?                 @db.Uuid @map("created_by")
+  updatedBy   String?                 @db.Uuid @map("updated_by")
+
+  @@index([campaignId, occurredAt])
+  @@map("campaign_events")
+}
+
+model Order {
+  id             String      @id @default(uuid()) @db.Uuid
+  workspaceId    String      @db.Uuid @map("workspace_id")
+  externalId     String      @map("external_id")
+  source         String
+  contactPhone   String      @map("contact_phone")
+  contactId      String?     @db.Uuid @map("contact_id")
+  amount         Decimal     @db.Decimal(14, 2)
+  currency       String      @default("BRL")
+  status         OrderStatus
+  items          Json
+  utmSource      String?     @map("utm_source")
+  utmMedium      String?     @map("utm_medium")
+  utmCampaign    String?     @map("utm_campaign")
+  metadata       Json?
+  orderedAt      DateTime    @map("ordered_at")
+  rawPayload     Json?       @map("raw_payload")
+  createdAt      DateTime    @default(now()) @map("created_at")
+  updatedAt      DateTime    @updatedAt @map("updated_at")
+  createdBy      String?     @db.Uuid @map("created_by")
+  updatedBy      String?     @db.Uuid @map("updated_by")
+
+  @@unique([workspaceId, source, externalId])
+  @@index([workspaceId, contactId, orderedAt])
+  @@map("orders")
+}
+
+model AutomationEvent {
+  id             String   @id @default(uuid()) @db.Uuid
+  workspaceId    String   @db.Uuid @map("workspace_id")
+  conversationId String?  @db.Uuid @map("conversation_id")
+  contactId      String?  @db.Uuid @map("contact_id")
+  externalId     String?  @map("external_id")
+  sourceMessageId String? @db.Uuid @map("source_message_id")
+  workflowId     String?  @map("workflow_id")
+  executionId    String?  @map("execution_id")
+  intent         String?
+  decisionType   String?  @map("decision_type")
+  result         String?
+  durationMs     Int?     @map("duration_ms")
+  eventType      String   @map("event_type")
+  source         String
+  payload        Json
+  metadata       Json?
+  occurredAt     DateTime @map("occurred_at")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+  createdBy      String?  @db.Uuid @map("created_by")
+  updatedBy      String?  @db.Uuid @map("updated_by")
+
+  @@unique([workspaceId, source, externalId])
+  @@index([workspaceId, eventType, occurredAt])
+  @@map("automation_events")
+}
+
+model AuditLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  workspaceId String   @db.Uuid @map("workspace_id")
+  actorUserId String?  @db.Uuid @map("actor_user_id")
+  action      String
+  entityType  String   @map("entity_type")
+  entityId    String?  @map("entity_id")
+  ipAddress   String?  @map("ip_address")
+  userAgent   String?  @map("user_agent")
+  before      Json?
+  after       Json?
+  metadata    Json?
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  createdBy   String?  @db.Uuid @map("created_by")
+  updatedBy   String?  @db.Uuid @map("updated_by")
+
+  @@index([workspaceId, createdAt])
+  @@index([workspaceId, entityType, entityId])
+  @@map("audit_logs")
+}
+
+model IntegrationDelivery {
+  id             String   @id @default(uuid()) @db.Uuid
+  workspaceId    String   @db.Uuid @map("workspace_id")
+  integration    String
+  destination    String
+  externalId     String   @map("external_id")
+  eventType      String   @map("event_type")
+  payload        Json
+  signature      String?
+  status         String
+  attempts       Int      @default(0)
+  nextAttemptAt  DateTime? @map("next_attempt_at")
+  responseStatus Int?     @map("response_status")
+  responseBody   String?  @map("response_body") @db.Text
+  lastError      String?  @map("last_error")
+  deliveredAt    DateTime? @map("delivered_at")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+  createdBy      String?  @db.Uuid @map("created_by")
+  updatedBy      String?  @db.Uuid @map("updated_by")
+
+  @@unique([integration, destination, externalId])
+  @@index([workspaceId, status, nextAttemptAt])
+  @@map("integration_deliveries")
+}
+
+model RefreshSession {
+  id          String    @id @default(uuid()) @db.Uuid
+  workspaceId String    @db.Uuid @map("workspace_id")
+  userId      String    @db.Uuid @map("user_id")
+  tokenHash   String    @unique @map("token_hash")
+  expiresAt   DateTime  @map("expires_at")
+  revokedAt   DateTime? @map("revoked_at")
+  ipAddress   String?   @map("ip_address")
+  userAgent   String?   @map("user_agent")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  createdBy   String?   @db.Uuid @map("created_by")
+  updatedBy   String?   @db.Uuid @map("updated_by")
+
+  @@index([userId, expiresAt])
+  @@map("refresh_sessions")
+}
+
+model PasswordResetToken {
+  id          String    @id @default(uuid()) @db.Uuid
+  workspaceId String    @db.Uuid @map("workspace_id")
+  userId      String    @db.Uuid @map("user_id")
+  tokenHash   String    @unique @map("token_hash")
+  expiresAt   DateTime  @map("expires_at")
+  usedAt      DateTime? @map("used_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  createdBy   String?   @db.Uuid @map("created_by")
+  updatedBy   String?   @db.Uuid @map("updated_by")
+
+  @@index([userId, expiresAt])
+  @@map("password_reset_tokens")
+}
+
+model UazapiChannelMapping {
+  id                 String   @id @default(uuid()) @db.Uuid
+  workspaceId        String   @db.Uuid @map("workspace_id")
+  providerAccountId  String   @db.Uuid @map("provider_account_id")
+  channelId          String   @db.Uuid @map("channel_id")
+  instanceName       String   @map("instance_name")
+  chatId             String   @map("chat_id")
+  phoneE164          String   @map("phone_e164")
+  contactId          String   @db.Uuid @map("contact_id")
+  conversationId     String?  @db.Uuid @map("conversation_id")
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+  createdBy          String?  @db.Uuid @map("created_by")
+  updatedBy          String?  @db.Uuid @map("updated_by")
+
+  @@unique([providerAccountId, instanceName, chatId])
+  @@index([workspaceId, phoneE164])
+  @@map("uazapi_channel_mappings")
+}
